@@ -26,12 +26,17 @@ jobs:
       - name: Install dependencies
         run: pip install yfinance openpyxl pillow google-api-python-client google-auth
 
-      - name: Download cache artifacts
-        uses: actions/download-artifact@v4
+      # Persiste fred_cache.json y spi_history.json ENTRE ejecuciones.
+      # key único por run (siempre guarda al final); restore-keys recupera la última caché previa.
+      - name: Restaurar/guardar caché e historial SPI
+        uses: actions/cache@v4
         with:
-          name: tracker-cache
-          path: .
-        continue-on-error: true
+          path: |
+            fred_cache.json
+            spi_history.json
+          key: tracker-cache-${{ github.run_id }}
+          restore-keys: |
+            tracker-cache-
 
       - name: Run Market Tracker
         run: python market_tracker.py
@@ -44,16 +49,6 @@ jobs:
           MAKE_ADVFN_URL: ${{ secrets.MAKE_ADVFN_URL }}
           GOOGLE_SHEET_ID: ${{ secrets.GOOGLE_SHEET_ID }}
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
-
-      - name: Upload cache artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: tracker-cache
-          path: |
-            fred_cache.json
-            spi_history.json
-          retention-days: 90
-          overwrite: true
 
       - name: Upload Excel as artifact
         uses: actions/upload-artifact@v4

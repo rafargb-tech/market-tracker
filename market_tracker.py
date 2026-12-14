@@ -767,21 +767,34 @@ def detect_cycle_phase(macro_results, prices_daily=None):
             a, w = interp(cpi_val, 2.5, 5.0, 135, 225, 3, 6)
         votes.append((a, w))
 
-    # Fed Funds (peso máx 6) — basado en tendencia 12 meses
-    if fed_val is not None and fed_yoy is not None:
-        # fed_yoy: -1.5 → RecL(315°,6) | 0 → ExpL(135°,4) | +1.5 → ExpL(135°,6)
-        if fed_yoy >= 0:
-            a, w = interp(fed_yoy, 0, 1.5, 135, 135, 4, 6)
-            # tipos altos en pausa → más hacia RecT
-            if rates_high and abs(fed_yoy) < 0.25:
-                a = 160; w = 5
+    # Fed Funds — voto por NIVEL de tipos (restrictividad) con PESO escalado.
+    # Principio: los tipos restrictivos INCLINAN hacia fase tardía, pero NO definen la
+    # recesión (eso lo marcan GDP/empleo/crédito). Cuando los tipos son bajos el voto
+    # pierde peso y se aparta, así los recortes NO sacan de una recesión ni la provocan.
+    # Ángulo por nivel: <=2.5% -> 135° (neutral) | 5.0% -> 180° (frontera ExpL/RecT) | >5% -> hasta 200°
+    # Peso por nivel:   <=1.5% -> ~1 (se abstiene) | 4.0% -> 6 | 5.5% -> 7
+    # Suelo de ángulo 135°: un recorte nunca vota "expansión temprana".
+    if fed_val is not None:
+        def _lerp(x, x0, x1, y0, y1):
+            t = max(0.0, min(1.0, (x - x0) / (x1 - x0))) if x1 != x0 else 0.5
+            return y0 + t * (y1 - y0)
+        if fed_val <= 2.5:
+            fed_a = 135.0
+        elif fed_val <= 5.0:
+            fed_a = _lerp(fed_val, 2.5, 5.0, 135, 180)
         else:
-            # bajando: si economía sana → ExpT, si débil → RecL
-            if gdp_growing and not unemp_high:
-                a, w = interp(fed_yoy, -1.5, 0, 45, 135, 5, 4)
-            else:
-                a, w = interp(fed_yoy, -1.5, 0, 315, 180, 6, 4)
-        votes.append((a, w))
+            fed_a = _lerp(fed_val, 5.0, 6.5, 180, 200)
+        # Una subida reciente empuja algo hacia restrictivo; un recorte no empuja a expansión
+        if fed_yoy is not None and fed_yoy > 0:
+            fed_a += min(12.0, fed_yoy * 10)
+        fed_a = max(135.0, min(205.0, fed_a))
+        if fed_val <= 1.5:
+            fed_w = 1.0
+        elif fed_val <= 4.0:
+            fed_w = _lerp(fed_val, 1.5, 4.0, 1, 6)
+        else:
+            fed_w = _lerp(fed_val, 4.0, 5.5, 6, 7)
+        votes.append((fed_a, fed_w))
 
     # Curva 10Y-2Y (peso máx 7) — interpolación continua
     if spread_val is not None:
